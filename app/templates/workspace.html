@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}{{ username }} - Sirchmunk Burrow{% endblock %}
+
+{% block body %}
+<div class="workspace" id="app" data-username="{{ username }}" data-is-public="{{ is_public|lower }}" data-docs-root="{{ docs_root }}">
+
+    <!-- 顶部导航 -->
+    <header class="topbar">
+        <div class="topbar-left">
+            <a href="/" class="logo">Sirchmunk Burrow</a>
+            <span class="username-badge">{{ username }}</span>
+        </div>
+        <div class="topbar-right">
+            <a href="/{{ username }}/monitor" class="btn btn-sm">监控面板</a>
+        </div>
+    </header>
+
+    <div class="workspace-body">
+
+        <!-- 左半区（侧栏 + 文件列表）占 40% -->
+        <div class="left-half">
+
+        <!-- ========== 左侧栏 ========== -->
+        <aside class="sidebar" id="sidebar">
+            <!-- 我的文件 -->
+            <div class="sidebar-section">
+                <div class="sidebar-header">
+                    <span>我的文件</span>
+                    <button class="btn btn-xs" onclick="showMkdirDialog()">新建文件夹</button>
+                </div>
+                <div id="myTree" class="dir-tree"></div>
+            </div>
+
+            <!-- 公共知识库（非 public 用户时显示） -->
+            {% if not is_public %}
+            <div class="sidebar-section">
+                <div class="sidebar-header"><span>公共知识库</span></div>
+                <div id="publicTree" class="dir-tree"></div>
+            </div>
+            {% endif %}
+
+            <!-- 数据库导入（仅 public 用户） -->
+            {% if is_public %}
+            <div class="sidebar-section">
+                <div class="sidebar-header"><span>数据库导入</span></div>
+                <button class="btn btn-sm btn-block" onclick="showDbImport()">从数据库导入</button>
+            </div>
+            {% endif %}
+        </aside>
+
+        <!-- ========== 中间栏：文件列表 ========== -->
+        <section class="center-col">
+            <div class="panel file-panel" id="filePanel">
+                <div class="panel-header">
+                    <div class="breadcrumb" id="breadcrumb"></div>
+                    <div class="file-actions">
+                        <input type="file" id="fileInput" multiple hidden />
+                        <button class="btn btn-sm" onclick="document.getElementById('fileInput').click()">上传文件</button>
+                    </div>
+                </div>
+                <!-- 搜索 + 排序栏 -->
+                <div class="file-toolbar">
+                    <input type="text" id="fileSearch" class="file-search-input" placeholder="搜索文件名..." oninput="filterFileList()" />
+                    <div class="sort-btns">
+                        <button class="btn btn-xs sort-btn" data-key="name" onclick="toggleSort('name')">名称 <span id="sortArrowName"></span></button>
+                        <button class="btn btn-xs sort-btn" data-key="size" onclick="toggleSort('size')">大小 <span id="sortArrowSize"></span></button>
+                    </div>
+                </div>
+                <div class="file-list" id="fileList">
+                    <div class="empty-hint">点击左侧目录浏览文件</div>
+                </div>
+                            </div>
+            <!-- 文件预览弹层 -->
+            <div class="preview-overlay" id="previewOverlay" style="display:none">
+                <div class="preview-box">
+                    <div class="preview-header">
+                        <span id="previewTitle"></span>
+                        <div>
+                            <button class="btn btn-sm" id="previewDownloadBtn">下载</button>
+                            <button class="btn btn-sm" onclick="closePreview()">关闭</button>
+                        </div>
+                    </div>
+                    <pre class="preview-content" id="previewContent"></pre>
+                </div>
+            </div>
+        </section>
+
+        </div><!-- /.left-half -->
+
+        <!-- ========== 右侧栏：智能检索 ========== -->
+        <section class="right-col">
+            <div class="panel search-panel">
+                <div class="panel-header">
+                    <span class="panel-title">智能检索</span>
+                </div>
+                <!-- 检索范围 -->
+                <div class="search-scope" id="searchScope">
+                    <span class="scope-label">检索范围：</span>
+                    <div class="scope-checks" id="scopeChecks">
+                        <span class="scope-empty">请在左侧目录树勾选目录或在文件列表中选择文件</span>
+                    </div>
+                </div>
+                <!-- 输入 -->
+                <div class="search-input-row">
+                    <select id="searchMode">
+                        <option value="FAST">快速</option>
+                        <option value="DEEP">深度</option>
+                        <option value="FILENAME_ONLY">文件名</option>
+                    </select>
+                    <input type="text" id="searchQuery" placeholder="输入检索问题..." />
+                    <button class="btn" id="searchBtn" onclick="doSearch()">检索</button>
+                </div>
+                <!-- 流式结果 -->
+                <div class="search-results" id="searchResults">
+                    <div class="empty-hint">输入问题开始检索</div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<!-- ========== 上传对话框 ========== -->
+<dialog id="uploadDialog" class="modal">
+    <div class="modal-content">
+        <h3>上传文件</h3>
+        <p>目标目录：<code id="uploadTarget"></code></p>
+        <input type="file" id="uploadFileInput" multiple />
+        <div class="modal-actions">
+            <button class="btn" onclick="doUpload()">上传</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('uploadDialog').close()">取消</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- ========== 新建目录对话框 ========== -->
+<dialog id="mkdirDialog" class="modal">
+    <div class="modal-content">
+        <h3>新建目录</h3>
+        <p>位置：<code id="mkdirTarget"></code></p>
+        <input type="text" id="mkdirName" placeholder="目录名称" />
+        <div class="modal-actions">
+            <button class="btn" onclick="doMkdir()">创建</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('mkdirDialog').close()">取消</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- ========== 数据库导入对话框 ========== -->
+<dialog id="dbImportDialog" class="modal modal-xl">
+    <div class="modal-content db-import-layout">
+        <!-- 标题行 + 关闭 -->
+        <div class="db-import-topbar">
+            <h3>从数据库导入</h3>
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('dbImportDialog').close()">关闭</button>
+        </div>
+
+        <!-- 操作栏：导入目标 + 执行按钮 -->
+        <div class="db-import-actionbar" id="dbActionBar">
+            <div class="db-action-left">
+                <label class="db-action-label">导入到 public /</label>
+                <input type="text" id="dbTargetDir" class="db-action-input" placeholder="留空则使用表名作为目录" />
+            </div>
+            <div class="db-action-right">
+                <span class="db-total-hint" id="dbTotalHint"></span>
+                <button class="btn btn-sm" onclick="dbPreview()">预览</button>
+                <button class="btn" onclick="dbExecute()">执行导入</button>
+            </div>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="db-progress-wrap" id="dbProgressWrap" style="display:none">
+            <div class="db-progress-bar">
+                <div class="db-progress-fill" id="dbProgressFill"></div>
+            </div>
+            <span class="db-progress-text" id="dbProgressText">0%</span>
+        </div>
+
+        <!-- 三栏主体 -->
+        <div class="db-import-body">
+            <!-- 左栏：连接 + 表选择 -->
+            <div class="db-col db-col-left">
+                <div class="db-col-title">数据库连接</div>
+                <div class="db-conn-grid">
+                    <label>Host <input type="text" id="dbHost" placeholder="默认读取.env" /></label>
+                    <label>Port <input type="number" id="dbPort" placeholder="3306" /></label>
+                    <label>User <input type="text" id="dbUser" placeholder="默认读取.env" /></label>
+                    <label>Pass <input type="password" id="dbPass" placeholder="默认读取.env" /></label>
+                    <label class="db-conn-full">Database <input type="text" id="dbName" placeholder="默认读取.env" /></label>
+                </div>
+                <button class="btn btn-sm btn-block" onclick="dbLoadTables()" style="margin-top:8px">读取表</button>
+
+                <div id="dbStep2" style="display:none">
+                    <div class="db-col-title" style="margin-top:12px">选择表</div>
+                    <select id="dbTable" class="db-select-full" onchange="dbLoadFields()"></select>
+                    <div class="db-col-title" style="margin-top:12px">ID 字段</div>
+                    <select id="dbIdField" class="db-select-full"></select>
+                </div>
+            </div>
+
+            <!-- 中栏：WHERE + 字段选择 -->
+            <div class="db-col db-col-center" id="dbStep3" style="display:none">
+                <div class="db-col-title">WHERE 条件 <span class="db-where-hint">可选</span></div>
+                <input type="text" id="dbWhereClause" class="db-where-input" placeholder="例如: state = 1 LIMIT 100" />
+
+                <div class="db-field-section">
+                    <div class="db-field-header">
+                        <span class="db-col-title">组合字段 <span class="db-where-hint">按顺序勾选</span></span>
+                        <span class="db-field-order-hint" id="dbFieldOrderHint">已选 0 个</span>
+                    </div>
+                    <div id="dbFieldChecks" class="field-checks-list"></div>
+                </div>
+            </div>
+
+            <!-- 右栏：预览 -->
+            <div class="db-col db-col-right" id="dbPreviewArea" style="display:none">
+                <div class="db-col-title">数据预览</div>
+                <pre id="dbPreviewContent" class="db-preview-content">点击“预览”按钮查看效果</pre>
+            </div>
+        </div>
+    </div>
+</dialog>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/app.js') }}"></script>
+{% endblock %}

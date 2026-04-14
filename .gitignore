@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Tools
+.ruff_cache/
+
+# IDE
+.idea/
+
+# Secrets
+.env
+/.continue/
+
+# Dir cache
+.dirmap.json

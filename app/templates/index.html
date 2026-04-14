@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Sirchmunk Burrow{% endblock %}
+
+{% block body %}
+<div class="landing">
+    <div class="landing-card">
+        <h1>Sirchmunk Burrow</h1>
+        <p class="subtitle">智能文档检索工作台</p>
+        <form id="enterForm" class="enter-form">
+            <input type="text" id="usernameInput" placeholder="输入用户名" autocomplete="off" required />
+            <button type="submit">进入工作台</button>
+        </form>
+        <div class="quick-links">
+            <a href="/public">公共知识库</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('enterForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const name = document.getElementById('usernameInput').value.trim();
+    if (name) window.location.href = '/' + encodeURIComponent(name);
+});
+</script>
+{% endblock %}

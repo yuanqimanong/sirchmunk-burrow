@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+
+{% block title %}监控面板 - {{ username }}{% endblock %}
+
+{% block body %}
+<style>
+/* ==========================================================================
+   NEON GRID DASHBOARD (SQUARE & COLORFUL EDITION)
+   ========================================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+:root {
+    --cyan: #00f0ff; --cyan-rgb: 0, 240, 255;
+    --neon-green: #39ff14; --neon-green-rgb: 57, 255, 20;
+    --magenta: #ff007f; --magenta-rgb: 255, 0, 127;
+    --orange: #ff4500; --orange-rgb: 255, 69, 0;
+    --purple: #b026fa; --purple-rgb: 176, 38, 250;
+    --dark-bg: #050508;
+    --panel-bg: rgba(12, 16, 28, 0.85);
+}
+
+body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", "Share Tech Mono", "SF Mono", Consolas, monospace; }
+
+.monitor-page {
+    background-color: var(--dark-bg);
+    background-image: 
+        linear-gradient(rgba(0, 240, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.08) 1px, transparent 1px);
+    background-size: 50px 50px;
+    background-position: center;
+    min-height: 100vh;
+    color: #e2e8f0;
+    position: relative;
+    overflow-x: hidden;
+}
+
+/* CRT扫描线遮罩效果 */
+.monitor-page::after {
+    content: " ";
+    display: block; position: fixed;
+    top: 0; left: 0; bottom: 0; right: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+    z-index: 999;
+    background-size: 100% 3px, 6px 100%;
+    pointer-events: none;
+}
+
+/* 顶部导航 */
+.monitor-page .topbar {
+    background: rgba(0, 0, 0, 0.9);
+    border-bottom: 2px solid var(--cyan);
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.2);
+    position: relative;
+    z-index: 10;
+    font-family: "Share Tech Mono", monospace;
+}
+.monitor-page .topbar .logo { 
+    color: var(--cyan); 
+    text-shadow: 0 0 8px var(--cyan); 
+    text-transform: uppercase; 
+    letter-spacing: 2px; 
+    font-weight: bold;
+}
+.monitor-page .username-badge { 
+    background: rgba(0,240,255,0.15); 
+    color: #fff; 
+    border: 1px solid var(--cyan); 
+    text-shadow: 0 0 5px var(--cyan);
+    box-shadow: inset 0 0 8px rgba(0,240,255,0.4);
+    border-radius: 4px;
+}
+.monitor-page .btn {
+    background: rgba(0, 240, 255, 0.1);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    box-shadow: inset 0 0 10px rgba(0,240,255,0.2);
+    text-transform: uppercase;
+    font-family: inherit;
+    letter-spacing: 1px;
+    cursor: pointer;
+    border-radius: 4px;
+}
+.monitor-page .btn:hover {
+    background: var(--cyan);
+    color: #000;
+    text-shadow: none;
+    box-shadow: 0 0 20px var(--cyan);
+}
+
+.monitor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    grid-auto-rows: min-content;
+    gap: 30px;
+    padding: 30px;
+    max-width: 1600px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 2;
+}
+
+/* 定义各主题色 */
+.card-sys { --theme: var(--cyan); --theme-rgb: var(--cyan-rgb); }
+.card-llm { --theme: var(--magenta); --theme-rgb: var(--magenta-rgb); }
+.card-health { --theme: var(--neon-green); --theme-rgb: var(--neon-green-rgb); }
+.card-history { --theme: var(--orange); --theme-rgb: var(--orange-rgb); }
+.card-kb { --theme: var(--purple); --theme-rgb: var(--purple-rgb); }
+
+/* 四四方方的全景卡片 */
+.monitor-card {
+    background: var(--panel-bg);
+    backdrop-filter: blur(8px);
+    padding: 24px;
+    border: 2px solid rgba(var(--theme-rgb), 0.4);
+    border-radius: 0; /* 绝对四方形 */
+    box-shadow: inset 0 0 40px rgba(var(--theme-rgb), 0.08), 0 10px 25px rgba(0,0,0,0.9);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 边角HUD光圈 (Corner HUD markers) */
+.monitor-card::before, .monitor-card::after {
+    content: ''; position: absolute; width: 16px; height: 16px;
+    border: 3px solid transparent; transition: all 0.4s ease;
+    z-index: 10; pointer-events: none;
+}
+.monitor-card::before { top: -2px; left: -2px; border-top-color: var(--theme); border-left-color: var(--theme); }
+.monitor-card::after { bottom: -2px; right: -2px; border-bottom-color: var(--theme); border-right-color: var(--theme); }
+
+.monitor-card:hover {
+    box-shadow: inset 0 0 60px rgba(var(--theme-rgb), 0.2), 0 10px 30px rgba(var(--theme-rgb), 0.3);
+    border-color: var(--theme);
+    transform: translateY(-4px);
+}
+.monitor-card:hover::before, .monitor-card:hover::after {
+    width: calc(100% + 4px); height: calc(100% + 4px); opacity: 0.2;
+    box-shadow: inset 0 0 40px var(--theme);
+}
+
+.monitor-card h3 {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 24px;
+    color: #fff;
+    text-shadow: 0 0 12px var(--theme);
+    display: flex;
+    align-items: center;
+    padding: 10px 16px;
+    background: linear-gradient(90deg, rgba(var(--theme-rgb), 0.25), transparent);
+    border-left: 6px solid var(--theme);
+    letter-spacing: 2px;
+    word-break: break-all;
+    border-radius: 0;
+}
+
+.monitor-card h3 .blink-dot {
+    display: inline-block; width: 12px; height: 12px; 
+    background: var(--theme); cursor: pointer;
+    margin-right: 12px; box-shadow: 0 0 15px var(--theme);
+    animation: glitch-blink 1.5s infinite;
+}
+
+.stat-content { display: flex; flex-direction: column; flex: 1; }
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); /* 足够宽度防止文字堆积 */
+    gap: 16px; align-content: start;
+}
+.stat-item {
+    background: rgba(0, 0, 0, 0.6);
+    padding: 16px 20px;
+    border: 1px solid rgba(255,255,255,0.05);
+    border-top: 3px solid rgba(var(--theme-rgb), 0.4);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    border-radius: 0;
+    transition: background 0.3s, border-top-color 0.3s;
+}
+.stat-item:hover { 
+    border-top-color: var(--theme); 
+    background: rgba(var(--theme-rgb), 0.15); 
+}
+
+.stat-num {
+    display: block;
+    font-size: 28px;
+    font-weight: bold;
+    color: #fff;
+    line-height: 1.2;
+    margin-bottom: 8px;
+    text-shadow: 0 0 12px rgba(var(--theme-rgb), 0.8);
+    word-break: break-word; /* 保证数字长文本不被裁剪 */
+    font-family: "Share Tech Mono", monospace;
+}
+
+/* 纯中文显示优化布局 */
+.stat-label {
+    font-size: 14px;
+    color: #a0aec0;
+    letter-spacing: 1px;
+    line-height: 1.4;
+    word-wrap: break-word;
+    font-weight: 500;
+}
+
+.en-label {
+    display: block;
+    font-size: 10px;
+    color: var(--theme);
+    opacity: 0.8;
+    margin-top: 4px;
+    font-weight: bold;
+    font-family: inherit;
+}
+
+.stat-detail {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px dashed rgba(var(--theme-rgb), 0.4);
+    font-size: 13px;
+    color: #cbd5e1;
+    line-height: 1.6;
+    word-wrap: break-word; /* 防止太长的模型名字溢出 */
+}
+
+@keyframes glitch-blink { 
+    0%, 100% { opacity: 1; } 
+    50% { opacity: 0.1; } 
+    45%, 55% { transform: skewX(-5deg); } 
+}
+</style>
+
+<div class="monitor-page">
+    <header class="topbar">
+        <div class="topbar-left">
+            <a href="/{{ username }}" class="logo">&lt; RETURN / OVERRIDE</a>
+            <span class="username-badge">AGENT // {{ username | upper }}</span>
+        </div>
+        <div class="topbar-right">
+            <button class="btn btn-sm" onclick="loadMonitor()">[ 强制同步 ]</button>
+        </div>
+    </header>
+
+    <div class="monitor-grid">
+        <!-- 系统状态 -->
+        <div class="monitor-card card-sys" style="grid-column: 1 / -1;">
+            <h3><span class="blink-dot"></span>系统核心状态矩阵</h3>
+            <div id="systemStats" class="stat-content">
+                <div style="padding:40px;text-align:center;color:var(--theme);animation:glitch-blink 1s infinite">正在建立主脑核心链接...</div>
+            </div>
+        </div>
+
+        <!-- LLM用量 -->
+        <div class="monitor-card card-llm" style="grid-column: span 2;">
+            <h3><span class="blink-dot"></span>神经网路消耗监控</h3>
+            <div id="llmStats" class="stat-content">
+                <div style="padding:40px;text-align:center;color:var(--theme);animation:glitch-blink 1s infinite">正在解密模型使用日志...</div>
+            </div>
+        </div>
+
+        <!-- 服务状态 -->
+        <div class="monitor-card card-health">
+            <h3><span class="blink-dot"></span>节点服务链路健康</h3>
+            <div id="serviceStatus" class="stat-content">加载中...</div>
+        </div>
+
+        <!-- 检索历史 -->
+        <div class="monitor-card card-history">
+            <h3><span class="blink-dot"></span>数据交互请求档案</h3>
+            <div id="historyStats" class="stat-content">加载中...</div>
+        </div>
+
+        <!-- 知识库 -->
+        <div class="monitor-card card-kb">
+            <h3><span class="blink-dot"></span>全维知识基点映射</h3>
+            <div id="knowledgeStats" class="stat-content">加载中...</div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function statusColor(status) {
+    const map = { excellent: 'var(--neon-green)', good: 'var(--cyan)', warning: '#fadd00', critical: '#ff003c' };
+    return map[status] || '#64748b';
+}
+
+function progressBar(percent, color) {
+    return `<div style="background:rgba(255,255,255,0.08);height:8px;margin-top:16px;position:relative;overflow:hidden;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border-radius:0;">
+        <div style="width:${percent}%;height:100%;background:${color};box-shadow:0 0 20px ${color};transition:width 0.6s cubic-bezier(0.4, 0, 0.2, 1)"></div>
+    </div>`;
+}
+
+function barColor(pct) {
+    if (pct < 60) return 'var(--neon-green)';
+    if (pct < 85) return '#fadd00';
+    return '#ff003c';
+}
+
+async function loadMonitor() {
+    // 服务状态
+    try {
+        const res = await fetch('/api/monitor/status').then(r => r.json());
+        const color = statusColor(res.status);
+        document.getElementById('serviceStatus').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-item">
+                    <span class="stat-num" style="color:${color};text-shadow:0 0 15px ${color};">${(res.status || 'OFFLINE').toUpperCase()}</span>
+                    <span class="stat-label">边缘节点健康度</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${res.health_score ?? 'ERR'}</span>
+                    <span class="stat-label">系统完整性评级</span>
+                </div>
+            </div>
+            <p class="stat-detail"><span style="color:var(--theme)">[ 最后心跳时间 ]</span> ${res.timestamp ? new Date(res.timestamp).toLocaleString() : '未知'}</p>
+        `;
+    } catch { document.getElementById('serviceStatus').innerHTML = '<div style="color:var(--magenta);font-size:16px;">[ 链路崩溃 ]<br>核心服务器拒绝访问</div>'; }
+
+    // 系统状态
+    try {
+        const res = await fetch('/api/monitor/system').then(r => r.json());
+        const d = res.data || {};
+        const cpu = d.cpu || {};
+        const mem = d.memory || {};
+        const disk = d.disk || {};
+        const net = d.network || {};
+        document.getElementById('systemStats').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-item">
+                    <span class="stat-num">${cpu.usage_percent ?? '-'}%</span>
+                    <span class="stat-label">中央处理器负载 [${cpu.count || '-'}核]</span>
+                    ${progressBar(cpu.usage_percent || 0, barColor(cpu.usage_percent || 0))}
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${mem.usage_percent ?? '-'}%</span>
+                    <span class="stat-label">物理内存占用区间</span>
+                    ${progressBar(mem.usage_percent || 0, barColor(mem.usage_percent || 0))}
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${disk.usage_percent ?? '-'}%</span>
+                    <span class="stat-label">实体存储集群总吞吐</span>
+                    ${progressBar(disk.usage_percent || 0, barColor(disk.usage_percent || 0))}
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${net.active_connections ?? '-'}</span>
+                    <span class="stat-label">对外网关活跃连接数</span>
+                </div>
+
+                <div class="stat-item">
+                    <span class="stat-num">${mem.used_gb ?? '-'} <span style="font-size:14px;color:#8b9bb4;text-shadow:none;">/ ${mem.total_gb ?? '-'} GB</span></span>
+                    <span class="stat-label">内存容量额度分配池</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${disk.used_gb ?? '-'} <span style="font-size:14px;color:#8b9bb4;text-shadow:none;">/ ${disk.total_gb ?? '-'} GB</span></span>
+                    <span class="stat-label">固态存储基阵剩余量</span>
+                </div>
+                <div class="stat-item" style="grid-column: 1 / -1;">
+                    <span class="stat-num" style="color:var(--cyan);text-shadow:0 0 15px var(--cyan)">${d.uptime || '-'}</span>
+                    <span class="stat-label">中央神经连续在线运作周期</span>
+                </div>
+            </div>
+            <p class="stat-detail"><span style="color:var(--theme)">[ 进程独立消耗指标 ]</span>  内存分配: ${mem.process_mb ?? '-'} MB | 核心算力池: ${cpu.process_percent ?? '-'}%</p>
+        `;
+    } catch { document.getElementById('systemStats').innerHTML = '<div style="color:var(--magenta);font-size:16px;">[ 核心断开 ]<br>遥测数据链丢失</div>'; }
+
+    // LLM 用量
+    try {
+        const llm = await fetch('/api/monitor/llm').then(r => r.json());
+        const d = llm.data || {};
+        document.getElementById('llmStats').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-item">
+                    <span class="stat-num">${d.total_calls || 0}</span>
+                    <span class="stat-label">大模型交互总脉冲数</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${(d.total_input_tokens || 0).toLocaleString()}</span>
+                    <span class="stat-label">输入向量化标签数据</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${(d.total_output_tokens || 0).toLocaleString()}</span>
+                    <span class="stat-label">创造性神经网络生成量</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num" style="color:var(--magenta);text-shadow:0 0 20px var(--magenta)">${(d.total_tokens || 0).toLocaleString()}</span>
+                    <span class="stat-label">API代币极值消耗统计</span>
+                </div>
+            </div>
+            <p class="stat-detail"><span style="color:var(--theme)">[ 活跃节点池引擎 ]</span> ${Object.keys(d.models || {}).join(' | ') || '无运行中进程'}</p>
+        `;
+    } catch { document.getElementById('llmStats').innerHTML = '<div style="color:var(--magenta);font-size:16px;">[ 日志损毁 ]<br>无法连接脑机接口</div>'; }
+
+    // 历史统计
+    try {
+        const hist = await fetch('/api/monitor/history').then(r => r.json());
+        const d = hist.data || {};
+        document.getElementById('historyStats').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-item">
+                    <span class="stat-num">${d.total_sessions || 0}</span>
+                    <span class="stat-label">已归档独立会话总数</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${d.total_messages || 0}</span>
+                    <span class="stat-label">双向通讯流转信息网</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${d.recent_activity?.last_7_days || 0}</span>
+                    <span class="stat-label">近七个地球日活动峰值</span>
+                </div>
+            </div>
+        `;
+    } catch { document.getElementById('historyStats').innerHTML = '<div style="color:var(--magenta);font-size:16px;">[ 记忆宫殿崩塌 ]<br>本地化数据库遭遇不可抗拒销毁</div>'; }
+
+    // 知识库
+    try {
+        const kn = await fetch('/api/monitor/knowledge').then(r => r.json());
+        const d = kn.data || {};
+        document.getElementById('knowledgeStats').innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-item">
+                    <span class="stat-num">${d.total_clusters || 0}</span>
+                    <span class="stat-label">分布式活体知识矩阵组</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-num">${(d.average_confidence || 0).toFixed(2)}</span>
+                    <span class="stat-label">神经元知识提取置信区间</span>
+                </div>
+            </div>
+        `;
+    } catch { document.getElementById('knowledgeStats').innerHTML = '<div style="color:var(--magenta);font-size:16px;">[ 矩阵离线 ]<br>检索知识域断层</div>'; }
+}
+
+loadMonitor();
+</script>
+{% endblock %}
