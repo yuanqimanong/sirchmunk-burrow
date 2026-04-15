@@ -313,6 +313,50 @@ a:hover { text-decoration: underline; }
 }
 @keyframes blink-cursor { 50% { opacity: 0; } }
 
+/* ---- 引用来源卡片 ---- */
+.source-files-section {
+    margin-top: 20px; padding-top: 16px;
+    border-top: 1px dashed var(--border);
+}
+.source-files-header {
+    font-size: 13px; font-weight: 600; color: var(--text2);
+    margin-bottom: 10px;
+}
+.source-files-list {
+    display: flex; flex-wrap: wrap; gap: 8px;
+}
+.source-file-card {
+    display: flex; align-items: center; gap: 10px;
+    background: #f8f9fb; border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px;
+    min-width: 180px; max-width: 320px;
+    transition: all .2s;
+}
+.source-file-card.source-file-clickable {
+    cursor: pointer;
+}
+.source-file-card.source-file-clickable:hover {
+    border-color: var(--primary);
+    background: #eef2ff;
+    box-shadow: 0 2px 8px rgba(79, 110, 247, .10);
+    transform: translateY(-1px);
+}
+.source-file-icon {
+    font-size: 24px; flex-shrink: 0; line-height: 1;
+}
+.source-file-info {
+    min-width: 0; flex: 1;
+}
+.source-file-name {
+    font-size: 13px; font-weight: 600; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.source-file-path {
+    font-size: 11px; color: var(--text2); margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+}
+
 /* ---- Markdown 渲染样式 ---- */
 .md-h { margin: 16px 0 8px; color: var(--text); }
 h1.md-h { font-size: 22px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }

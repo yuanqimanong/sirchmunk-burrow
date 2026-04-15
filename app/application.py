@@ -1,7 +1,15 @@
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+
+# 在子进程加载模块时就配好日志，确保 reload 模式也生效
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(name)s %(levelname)s %(message)s",
+    force=True,  # 覆盖已有配置
+)
 
 from app.routers import db_import, files, monitor, pages, search
 

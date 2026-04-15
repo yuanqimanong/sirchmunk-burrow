@@ -653,6 +653,8 @@ function doSearch() {
     let streamingSpan = null;
     // stream 类型累积的原文（用于实时预览）
     let streamBuffer = '';
+    // 出处文件信息（由后端从 search_log 提取）
+    let pendingSourceFiles = null;
 
     const appendLog = (level, message, isStreaming) => {
         if (isStreaming) {
@@ -736,14 +738,21 @@ function doSearch() {
             resultsEl.scrollTop = resultsEl.scrollHeight;
             break;
 
+        // ------ 出处文件（由代理层从 search_log 提取） ------
+        case 'source_files':
+            pendingSourceFiles = msg.files || [];
+            break;
+
         // ------ 最终完整结果 ------
         case 'result': {
             streamBuffer = ''; // 清空流式缓冲
             const content = msg.content ?? msg.results ?? '';
-            resultArea.innerHTML =
-                '<div class="result-summary result-final">' +
-                renderResultContent(content) +
-                '</div>';
+            let html = '<div class="result-summary result-final">' +
+                renderResultContent(content) + '</div>';
+            if (pendingSourceFiles && pendingSourceFiles.length) {
+                html += renderSourceFiles(pendingSourceFiles);
+            }
+            resultArea.innerHTML = html;
             appendLog('success', '✅ 检索完成', false);
             finishSearch();
             break;
@@ -922,6 +931,44 @@ function renderResultContent(content) {
         return renderFileMatchResults(matchResults);
     }
     return markdownToHtml(content);
+}
+
+// ---------------------------------------------------------------------------
+// 出处文件卡片（点击可预览）
+// ---------------------------------------------------------------------------
+function renderSourceFiles(files) {
+    if (!files || !files.length) return '';
+    let html = '<div class="source-files-section">';
+    html += '<div class="source-files-header">\uD83D\uDCCE 引用来源</div>';
+    html += '<div class="source-files-list">';
+    files.forEach(f => {
+        const icon = fileExtIcon(f.filename);
+        const name = escHtml(f.filename);
+        // local_path 格式如 "public/中商产业消息/48947.txt"
+        // 拆出 owner 和 rel_path 用于调用 openPreview
+        const lp = (f.local_path || '').replace(/\\/g, '/');
+        const parts = lp.split('/');
+        const owner = parts[0] || '';
+        const relPath = parts.slice(1).join('/');
+        const dir = escHtml(parts.slice(0, -1).join('/'));
+
+        // onclick 调用已有的 openPreview
+        const onclick = owner && relPath
+            ? `openPreview('${escHtml(owner)}', '${escHtml(relPath)}', '${name}')`
+            : '';
+        const clickable = onclick ? ' source-file-clickable' : '';
+
+        html += '<div class="source-file-card' + clickable + '"' +
+            (onclick ? ' onclick="' + onclick + '"' : '') + '>' +
+            '<span class="source-file-icon">' + icon + '</span>' +
+            '<div class="source-file-info">' +
+                '<div class="source-file-name">' + name + '</div>' +
+                (dir ? '<div class="source-file-path">' + dir + '</div>' : '') +
+            '</div>' +
+        '</div>';
+    });
+    html += '</div></div>';
+    return html;
 }
 
 // ---------------------------------------------------------------------------

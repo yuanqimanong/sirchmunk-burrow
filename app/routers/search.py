@@ -8,6 +8,7 @@
 import asyncio
 import json
 import logging
+import re
 
 import websockets
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -85,6 +86,11 @@ async def search_ws_proxy(ws_client: WebSocket):
         )
         logger.info("WS proxy: 已连接 sirchmunk Docker")
 
+        # 从 search_log 中提取出处文件名
+        source_files: list[str] = []
+        # 本次连接的搜索基础路径（从 Parsed search paths 日志提取）
+        search_base_paths: list[str] = []
+
         # 两个并发协程：前端→上游, 上游→前端
         async def forward_client_to_upstream():
             """前端 → sirchmunk: 做路径转换后转发。"""
@@ -99,13 +105,31 @@ async def search_ws_proxy(ws_client: WebSocket):
                 logger.debug("WS proxy: client→upstream 异常: %s", e)
 
         async def forward_upstream_to_client():
-            """sirchmunk → 前端: 原样转发。"""
+            """sirchmunk → 前端: 转发消息，并从 search_log 中提取出处文件信息。"""
             try:
                 async for message in ws_upstream:
                     if isinstance(message, bytes):
                         await ws_client.send_bytes(message)
-                    else:
-                        await ws_client.send_text(message)
+                        continue
+
+                    # 尝试解析 JSON，提取出处文件
+                    try:
+                        msg = json.loads(message)
+                    except json.JSONDecodeError:
+                        msg = None
+
+                    if msg and msg.get("type") == "search_log":
+                        _extract_source_files(msg.get("message", ""), source_files, search_base_paths)
+
+                    # 在推送最终结果之前，先发送提取到的出处文件
+                    if msg and msg.get("type") == "result" and source_files:
+                        sf_msg = json.dumps(
+                            {"type": "source_files", "files": _build_source_payload(source_files, search_base_paths)},
+                            ensure_ascii=False,
+                        )
+                        await ws_client.send_text(sf_msg)
+
+                    await ws_client.send_text(message)
             except websockets.ConnectionClosed:
                 logger.info("WS proxy: sirchmunk 上游关闭")
             except Exception as e:
@@ -163,3 +187,75 @@ def _rewrite_paths_to_docker(raw_json: str) -> str:
     result = json.dumps(msg, ensure_ascii=False)
     logger.info("WS proxy: 转换后消息: %s", result[:500])
     return result
+
+
+# ===================================================================
+# 出处文件提取 —— 从 search_log 中解析具体文件名
+# ===================================================================
+
+# 匹配日志中常见的文件引用模式：
+#   [FAST:Step2] Best file (primary): 48947.txt (2 hits)
+#   [FAST:Step3] Evidence: 180 chars from 48947.txt
+#   [DEEP:Step...] ... filename.ext ...
+_RE_BEST_FILE = re.compile(
+    r"Best file[^:]*:\s*(?P<name>\S+\.\w+)", re.IGNORECASE
+)
+_RE_EVIDENCE_FROM = re.compile(
+    r"Evidence.*?from\s+(?P<name>\S+\.\w+)", re.IGNORECASE
+)
+# 兼容更多日志格式：匹配 Parsed search paths 中的完整路径
+_RE_SEARCH_PATHS = re.compile(
+    r"Parsed search paths:\s*\[([^\]]+)\]"
+)
+
+
+def _extract_source_files(log_message: str, collector: list[str], base_paths: list[str]) -> None:
+    """从 search_log 的 message 中提取文件名，去重后追加到 collector。"""
+    # 记录搜索基础路径
+    m = _RE_SEARCH_PATHS.search(log_message)
+    if m:
+        paths = [p.strip().strip("'\"") for p in m.group(1).split(",")]
+        base_paths.clear()
+        base_paths.extend(paths)
+
+    seen = {f for f in collector}
+    for pattern in (_RE_BEST_FILE, _RE_EVIDENCE_FROM):
+        for match in pattern.finditer(log_message):
+            fname = match.group("name").strip()
+            if fname and fname not in seen:
+                collector.append(fname)
+                seen.add(fname)
+
+
+def _build_source_payload(filenames: list[str], base_paths: list[str]) -> list[dict]:
+    """将提取到的文件名构建为前端可用的结构，包含本机路径信息。"""
+    results = []
+    for fname in filenames:
+        # 尝试拼接完整 Docker 路径
+        docker_path = ""
+        if base_paths:
+            docker_path = base_paths[0].rstrip("/") + "/" + fname
+
+        # Docker 路径 → 本机路径（用于前端预览）
+        local_path = _docker_path_to_local(docker_path) if docker_path else ""
+
+        results.append({
+            "filename": fname,
+            "docker_path": docker_path,
+            "local_path": local_path,
+        })
+    return results
+
+
+def _docker_path_to_local(docker_path: str) -> str:
+    """将 Docker 容器内路径转换为本机路径。
+
+    例如 /mnt/docs/public/xxx/48947.txt → public/xxx/48947.txt
+    前端预览时用 owner + rel_path 调用 /api/files/{owner}/preview
+    """
+    docker_root = settings.DOCKER_DOCS_ROOT.rstrip("/")
+    if docker_path.startswith(docker_root):
+        # 去掉 docker_root 前缀，得到如 /public/xxx/48947.txt
+        relative = docker_path[len(docker_root):].lstrip("/")
+        return relative
+    return docker_path
